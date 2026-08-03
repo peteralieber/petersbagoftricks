@@ -1,0 +1,14 @@
+[project]
+name = "demo_tool"
+version = "0.1.0"
+description = "Small utility: demo_tool"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+demo_tool = "demo_tool.cli:main"
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"

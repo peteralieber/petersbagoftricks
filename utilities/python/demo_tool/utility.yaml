@@ -1,0 +1,9 @@
+name: demo_tool
+type: python
+entry: cli
+copilot: false
+source_path: 
+created_by: bootstrap
+updated_at: 2026-08-02T21:55:23Z
+installed: true
+installed_at: 2026-08-02T21:57:56Z

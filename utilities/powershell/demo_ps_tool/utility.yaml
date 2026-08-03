@@ -1,0 +1,9 @@
+type: powershell
+installed_at: 2026-08-02T21:57:59Z
+updated_at: 2026-08-02T21:55:23Z
+source_path: 
+entry: demo_ps_tool.ps1
+created_by: bootstrap
+copilot: false
+installed: true
+name: demo_ps_tool
