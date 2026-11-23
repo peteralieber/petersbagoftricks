@@ -3,10 +3,14 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import os
+import re
+import shutil
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, Iterable, List
 
 REPO_ROOT = Path(__file__).resolve().parent
 
@@ -25,6 +29,14 @@ def normalize_tool_type(raw: str) -> str:
     if not value:
         raise ValueError(f"Unsupported utility type: {raw}")
     return value
+
+
+def sanitize_name(raw: str) -> str:
+    candidate = re.sub(r"[^a-zA-Z0-9_]", "_", raw).lower()
+    candidate = re.sub(r"_+", "_", candidate).strip("_")
+    if not re.match(r"^[a-z]", candidate):
+        candidate = f"tool_{candidate}"
+    return candidate
 
 
 def parse_simple_yaml(path: Path) -> Dict[str, str]:
@@ -51,6 +63,8 @@ def write_simple_yaml(path: Path, data: Dict[str, str]) -> None:
         "created_at",
         "updated_at",
         "installed",
+        "installed_method",
+        "installed_shell",
         "installed_at",
     ]
     lines: List[str] = []
@@ -82,8 +96,8 @@ def find_registry_by_name(name: str) -> Path:
     raise ValueError(f"No utility named '{name}' found.")
 
 
-def run(cmd: List[str]) -> None:
-    subprocess.run(cmd, check=True, cwd=REPO_ROOT)
+def run(cmd: List[str], cwd: Path = REPO_ROOT) -> None:
+    subprocess.run(cmd, check=True, cwd=cwd)
 
 
 def dispatch_new(tool_type: str, name: str, copilot: bool) -> None:
@@ -114,11 +128,7 @@ def dispatch_new(tool_type: str, name: str, copilot: bool) -> None:
 
 def dispatch_add(tool_type: str, source: str, name: str | None, copilot: bool) -> None:
     if tool_type == "python":
-        cmd = [
-            sys.executable,
-            str(REPO_ROOT / "utilities" / "python" / "add.py"),
-            source,
-        ]
+        cmd = [sys.executable, str(REPO_ROOT / "utilities" / "python" / "add.py"), source]
         if name:
             cmd.append(name)
         if copilot:
@@ -148,37 +158,263 @@ def dispatch_add(tool_type: str, source: str, name: str | None, copilot: bool) -
     run(cmd)
 
 
-def dispatch_install(tool_type: str, target: str, name: str | None = None) -> None:
-    if tool_type == "python":
-        cmd = [
-            sys.executable,
-            str(REPO_ROOT / "utilities" / "python" / "install.py"),
-            target,
-        ]
-        run(cmd)
-        return
-    if tool_type == "bash":
-        cmd = ["bash", "./utilities/bash/install.sh", target]
-        if name:
-            cmd.append(name)
-        run(cmd)
-        return
-    cmd = [
-        "pwsh",
-        "-NoProfile",
-        "-File",
-        str(REPO_ROOT / "utilities" / "powershell" / "install.ps1"),
-        "-Target",
-        target,
+def utility_files(registry: Path) -> List[Path]:
+    root = registry.parent
+    files = [
+        path
+        for path in root.rglob("*")
+        if path.is_file()
+        and "egg-info" not in str(path)
+        and path.name not in {"utility.yaml", "README.md"}
     ]
-    if name:
-        cmd.extend(["-Name", name])
-    run(cmd)
+    return sorted(files)
+
+
+def utility_entry(registry: Path) -> Path:
+    data = parse_simple_yaml(registry)
+    entry = data.get("entry")
+    if entry:
+        candidate = registry.parent / entry
+        if candidate.exists():
+            return candidate
+        for category_root in (registry.parent,):
+            found = list(category_root.rglob(entry))
+            if found:
+                return found[0]
+    files = utility_files(registry)
+    if files:
+        return files[0]
+    return registry.parent
+
+
+def ask_for_prompt(action: str, utility_name: str) -> str:
+    print(f"{action} utility '{utility_name}'.")
+    return input("Describe what you want Copilot to do: ").strip()
+
+
+def launch_copilot(registry: Path, prompt: str | None, action: str) -> None:
+    if shutil.which("copilot") is None:
+        raise RuntimeError(
+            "Copilot CLI is not available on PATH. Install/authenticate it, or use "
+            "-e npp or -e vscode for manual editing."
+        )
+
+    data = parse_simple_yaml(registry)
+    name = data.get("name", registry.parent.name)
+    initial = prompt or ask_for_prompt(action, name)
+    full_prompt = (
+        f"{action} the singular utility '{name}' in {registry.parent}. "
+        f"{initial}"
+    )
+    if action == "Update":
+        full_prompt += " Ask the user what they want to change before making changes."
+
+    # Interactive mode keeps the Copilot CLI session open for follow-up requests.
+    run(["copilot", "-i", full_prompt], registry.parent)
+
+
+def resolve_editor(registry: Path, editor: str | None) -> str:
+    if editor:
+        return editor.lower()
+    files = utility_files(registry)
+    return "npp" if len(files) <= 1 else "vscode"
+
+
+def open_in_editor(registry: Path, editor: str | None) -> None:
+    resolved = resolve_editor(registry, editor)
+    entry = utility_entry(registry)
+
+    if resolved == "npp":
+        candidates = ["notepad++", "notepad++.exe", "npp"]
+        command = next((candidate for candidate in candidates if shutil.which(candidate)), None)
+        if not command:
+            raise RuntimeError(
+                "Notepad++ is not available on PATH. Use -e vscode or install Notepad++."
+            )
+        run([command, str(entry)])
+        return
+
+    if resolved == "vscode":
+        command = shutil.which("code")
+        if not command:
+            raise RuntimeError("VS Code CLI 'code' is not available on PATH.")
+        run([command, str(registry.parent)])
+        return
+
+    raise ValueError("Editor must be 'npp' or 'vscode'")
+
+
+def mark_updated(registry: Path, copilot: bool) -> None:
+    data = parse_simple_yaml(registry)
+    now = dt.datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+    data["updated_at"] = now
+    if copilot:
+        data["copilot"] = "true"
+    write_simple_yaml(registry, data)
+
+
+def detect_shell() -> str:
+    if os.name == "nt":
+        return "powershell"
+    shell = Path(os.environ.get("SHELL", "")).name.lower()
+    if shell in {"bash", "zsh"}:
+        return shell
+    return "bash"
+
+
+def append_unique(path: Path, line: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    if line not in existing:
+        with path.open("a", encoding="utf-8") as handle:
+            if existing:
+                handle.write("\n")
+            handle.write(line + "\n")
+
+
+def bin_dir() -> Path:
+    if os.name == "nt":
+        return Path.home() / ".local" / "bin"
+    return Path.home() / ".local" / "bin"
+
+
+def add_path_entries(entries: Iterable[Path]) -> None:
+    for directory in entries:
+        directory.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt":
+            run([
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                (
+                    "$p=[Environment]::GetEnvironmentVariable('PATH','User');"
+                    f"$d='{str(directory).replace(chr(39), chr(39)*2)}';"
+                    "if (($p -split ';') -notcontains $d) "
+                    "{ [Environment]::SetEnvironmentVariable('PATH', (($p.TrimEnd(';')+';'+$d).Trim(';')), 'User') }"
+                ),
+            ])
+            os.environ["PATH"] = str(directory) + os.pathsep + os.environ.get("PATH", "")
+        else:
+            shell = detect_shell()
+            profile = Path.home() / (".zshrc" if shell == "zsh" else ".bashrc")
+            append_unique(profile, f'export PATH="{directory}:$PATH"')
+            os.environ["PATH"] = str(directory) + os.pathsep + os.environ.get("PATH", "")
+
+
+def install_python_path(registry: Path) -> None:
+    utility_dir = registry.parent
+    run([sys.executable, "-m", "pip", "install", "-e", str(utility_dir)])
+    scripts_dir = Path(sysconfig.get_path("scripts"))
+    add_path_entries([scripts_dir])
+
+
+def install_script_path(registry: Path) -> None:
+    data = parse_simple_yaml(registry)
+    kind = normalize_tool_type(data.get("type", ""))
+    utility_dir = registry.parent
+    name = data.get("name", utility_dir.name)
+    directory = bin_dir()
+
+    if kind == "bash":
+        entry = utility_dir / f"{name}.sh"
+        if not entry.exists():
+            entry = utility_entry(registry)
+        entry.chmod(entry.stat().st_mode | 0o111)
+        wrapper = directory / name
+        wrapper.write_text(
+            f"#!/usr/bin/env bash\nexec bash \"{entry}\" \"$@\"\n",
+            encoding="utf-8",
+        )
+        wrapper.chmod(wrapper.stat().st_mode | 0o111)
+        add_path_entries([directory])
+        return
+
+    if kind == "ps":
+        entry = utility_entry(registry)
+        wrapper = directory / f"{name}.cmd"
+        wrapper.write_text(
+            f'@echo off\r\npwsh -NoProfile -File "{entry}" %*\r\n',
+            encoding="utf-8",
+        )
+        ps_wrapper = directory / f"{name}.ps1"
+        ps_wrapper.write_text(
+            f"& '{str(entry).replace(chr(39), chr(39)*2)}' @args\n",
+            encoding="utf-8",
+        )
+        add_path_entries([directory])
+        return
+
+    install_python_path(registry)
+
+
+def install_shell_alias(registry: Path, shell: str) -> None:
+    data = parse_simple_yaml(registry)
+    kind = normalize_tool_type(data.get("type", ""))
+    name = data.get("name", registry.parent.name)
+    entry = utility_entry(registry)
+
+    if shell == "powershell":
+        profile = run_capture([
+            "pwsh",
+            "-NoProfile",
+            "-Command",
+            "Write-Output $PROFILE",
+        ])
+        profile_path = Path(profile.strip())
+        if kind == "python":
+            line = f'function {name} {{ python -m {name}.cli @args }}'
+        elif kind == "bash":
+            line = f'function {name} {{ bash "{entry}" @args }}'
+        else:
+            line = f'function {name} {{ & "{entry}" @args }}'
+        append_unique(profile_path, line)
+        return
+
+    if shell in {"bash", "zsh"}:
+        profile = Path.home() / (".zshrc" if shell == "zsh" else ".bashrc")
+        if kind == "python":
+            line = f'{name}() {{ python -m {name}.cli "$@"; }}'
+        elif kind == "bash":
+            line = f'{name}() {{ bash "{entry}" "$@"; }}'
+        else:
+            line = f'{name}() {{ pwsh -NoProfile -File "{entry}" "$@"; }}'
+        append_unique(profile, line)
+        return
+
+    raise ValueError("Shell must be 'powershell', 'bash', or 'zsh'")
+
+
+def run_capture(cmd: List[str]) -> str:
+    return subprocess.run(
+        cmd,
+        check=True,
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+
+def mark_installed(registry: Path, method: str, shell: str | None) -> None:
+    data = parse_simple_yaml(registry)
+    now = dt.datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+    data["installed"] = "true"
+    data["installed_method"] = method
+    if shell:
+        data["installed_shell"] = shell
+    data["installed_at"] = now
+    write_simple_yaml(registry, data)
 
 
 def cmd_add(args: argparse.Namespace) -> None:
     tool_type = normalize_tool_type(args.tool_type)
     dispatch_add(tool_type, args.path_to_script, args.name, args.copilot)
+
+    source = Path(args.path_to_script)
+    name = sanitize_name(args.name or source.stem)
+    registry = find_registry_by_name(name)
+    if args.copilot:
+        initial = args.prompt or ask_for_prompt("Adapt and add", parse_simple_yaml(registry).get("name", name))
+        launch_copilot(registry, initial, "Adapt and add")
 
 
 def cmd_new(args: argparse.Namespace) -> None:
@@ -189,45 +425,93 @@ def cmd_new(args: argparse.Namespace) -> None:
         name = f"{tool_type}_tool_{stamp}"
     dispatch_new(tool_type, name, args.copilot)
 
+    if args.copilot:
+        registry = find_registry_by_name(name)
+        launch_copilot(
+            registry,
+            args.prompt,
+            "Create or complete",
+        )
+
 
 def cmd_update(args: argparse.Namespace) -> None:
-    targets: List[Path]
     if args.name:
         targets = [find_registry_by_name(args.name)]
     else:
-        targets = find_registries()
+        registries = find_registries()
+        if not registries:
+            raise ValueError("No utilities found.")
+        if len(registries) == 1:
+            targets = registries
+        else:
+            names = ", ".join(parse_simple_yaml(path).get("name", path.parent.name) for path in registries)
+            raise ValueError(f"Specify one utility name. Available: {names}")
 
-    now = dt.datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
     for registry in targets:
         data = parse_simple_yaml(registry)
-        if not data:
-            continue
-        data["updated_at"] = now
-        if args.copilot:
-            data["copilot"] = "true"
-        write_simple_yaml(registry, data)
+        marked_copilot = data.get("copilot", "").lower() == "true"
+        use_copilot = marked_copilot or args.copilot
+        mark_updated(registry, args.copilot)
+
+        if use_copilot:
+            launch_copilot(registry, args.prompt, "Update")
+        else:
+            open_in_editor(registry, args.editor)
         print(f"Updated {registry.relative_to(REPO_ROOT)}")
 
 
+def choose_install_method(args: argparse.Namespace) -> str:
+    if args.method:
+        return args.method.lower()
+    print("Choose an installation method:")
+    print("1. Add each utility to PATH")
+    print("2. Create functions/aliases in the selected shell")
+    choice = input("Selection [1/2]: ").strip()
+    if choice == "1":
+        return "path"
+    if choice == "2":
+        return "shell"
+    raise ValueError("Choose 1 or 2.")
+
+
 def cmd_install(args: argparse.Namespace) -> None:
-    target = args.target
-    maybe_name = args.name
+    method = choose_install_method(args)
+    shell = args.shell.lower() if args.shell else detect_shell()
+    if shell == "pwsh":
+        shell = "powershell"
 
-    if target == "all":
-        dispatch_install("python", "all")
-        dispatch_install("bash", "all")
-        dispatch_install("ps", "all")
-        return
+    if args.target == "all":
+        targets = find_registries()
+    elif args.target in {"python", "bash", "ps"}:
+        category = "powershell" if args.target == "ps" else args.target
+        base = REPO_ROOT / "utilities" / category
+        targets = sorted(base.glob("*/utility.yaml"))
+        if args.name:
+            targets = [target for target in targets if target.parent.name == args.name]
+    else:
+        targets = [find_registry_by_name(args.target)]
 
-    if target in {"python", "bash", "ps"}:
-        install_target = maybe_name if maybe_name else "all"
-        dispatch_install(target, install_target)
-        return
+    if not targets:
+        raise ValueError("No matching utilities found.")
 
-    registry = find_registry_by_name(target)
-    data = parse_simple_yaml(registry)
-    kind = normalize_tool_type(data.get("type", ""))
-    dispatch_install(kind, target)
+    for registry in targets:
+        if method == "path":
+            install_script_path(registry)
+        elif method == "shell":
+            install_shell_alias(registry, shell)
+        else:
+            raise ValueError("Installation method must be 'path' or 'shell'")
+        mark_installed(registry, method, shell if method == "shell" else None)
+        print(f"Installed {parse_simple_yaml(registry).get('name', registry.parent.name)} via {method}")
+
+
+def add_prompt_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("-p", "--prompt", help="Initial Copilot prompt")
+
+
+def add_common_generation_arguments(parser: argparse.ArgumentParser) -> None:
+    add_prompt_argument(parser)
+    parser.add_argument("-e", "--editor", choices=["npp", "vscode"], help="Editor for manual updates")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -239,22 +523,27 @@ def build_parser() -> argparse.ArgumentParser:
     add_p.add_argument("path_to_script")
     add_p.add_argument("name", nargs="?")
     add_p.add_argument("--copilot", action="store_true")
+    add_prompt_argument(add_p)
     add_p.set_defaults(func=cmd_add)
 
-    update_p = sub.add_parser("update", help="Update utility registry metadata")
+    update_p = sub.add_parser("update", help="Update an existing utility")
     update_p.add_argument("name", nargs="?")
     update_p.add_argument("--copilot", action="store_true")
+    add_common_generation_arguments(update_p)
     update_p.set_defaults(func=cmd_update)
 
     new_p = sub.add_parser("new", help="Create a new utility")
     new_p.add_argument("tool_type", choices=["python", "bash", "ps"])
     new_p.add_argument("name", nargs="?")
     new_p.add_argument("--copilot", action="store_true")
+    add_prompt_argument(new_p)
     new_p.set_defaults(func=cmd_new)
 
     install_p = sub.add_parser("install", help="Install utilities")
     install_p.add_argument("target", nargs="?", default="all")
     install_p.add_argument("name", nargs="?")
+    install_p.add_argument("-m", "--method", choices=["path", "shell"], help="PATH or shell alias/function")
+    install_p.add_argument("-s", "--shell", choices=["powershell", "pwsh", "bash", "zsh"], help="Selected shell")
     install_p.set_defaults(func=cmd_install)
 
     return parser

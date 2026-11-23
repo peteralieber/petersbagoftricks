@@ -37,7 +37,6 @@ cat > "$ROOT/README.md" <<EOF
 
 ## Usage
 
-a./utilities/bash/$NAME/$NAME.sh
 ./utilities/bash/$NAME/$NAME.sh
 
 ## Notes

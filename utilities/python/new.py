@@ -85,6 +85,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Create a new Python utility")
     parser.add_argument("name")
     parser.add_argument("--copilot", action="store_true")
+    parser.add_argument("-p", "--prompt")
     args = parser.parse_args()
 
     created = scaffold_new(args.name, args.copilot)

@@ -20,7 +20,7 @@ Use `pbot.py` as the primary cross-platform interface. Prefer existing project c
 Use the `new` workflow when there is no existing implementation to import:
 
 ```text
-pbot new <python|bash|ps> [name] [--copilot] [-p|--prompt <text>] [-e|--editor npp|vscode]
+pbot new <python|bash|ps> [name] [--copilot] [-p|--prompt <text>]
 ```
 
 The workflow creates a utility directory in the matching language category, a working entry point, a README, and `utility.yaml`.
@@ -32,7 +32,7 @@ The workflow creates a utility directory in the matching language category, a wo
 Use the `add` workflow when a script already exists elsewhere:
 
 ```text
-pbot add <python|bash|ps> <path-to-script> [name] [--copilot] [-p|--prompt <text>] [-e|--editor npp|vscode]
+pbot add <python|bash|ps> <path-to-script> [name] [--copilot] [-p|--prompt <text>]
 ```
 
 The workflow imports or wraps the existing implementation inside this repository, preserves it as a utility, and creates its utility metadata and documentation. It must report when a target name or directory already exists instead of overwriting work silently.
@@ -65,7 +65,7 @@ The update workflow should identify the utility's entry point and relevant proje
 Use `install` to make utilities available to the selected environment:
 
 ```text
-pbot install [all|python|bash|ps|<name>] [name]
+pbot install [all|python|bash|ps|<name>] [name] [-m|--method path|shell] [-s|--shell powershell|bash|zsh]
 ```
 
 Installation should offer a selection rather than silently choosing a method:

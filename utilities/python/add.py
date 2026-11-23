@@ -97,6 +97,7 @@ def main() -> None:
     parser.add_argument("path_to_script")
     parser.add_argument("name", nargs="?")
     parser.add_argument("--copilot", action="store_true")
+    parser.add_argument("-p", "--prompt")
     args = parser.parse_args()
 
     script_path = Path(args.path_to_script)
