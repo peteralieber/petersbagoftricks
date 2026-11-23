@@ -1,0 +1,95 @@
+# AGENTS.md
+
+This repository is a collection of small scripts and utilities plus scaffolding tools for creating, importing, maintaining, and installing new ones.
+
+Use `pbot.py` as the primary cross-platform interface. Prefer existing project conventions and utility registries over introducing a second workflow.
+
+## Repository layout
+
+- `pbot.py` - the cross-platform utility manager.
+- `utilities/python/` - Python utility scaffolds and utilities.
+- `utilities/bash/` - Bash utility scaffolds and utilities.
+- `utilities/powershell/` - PowerShell utility scaffolds and utilities.
+- Each utility directory uses `utility.yaml` to record its name, type, source, Copilot setting, and installation state.
+- Utility names should be stable, lowercase, and use snake_case.
+
+## Supported use cases
+
+### 1. Create a new utility or script
+
+Use the `new` workflow when there is no existing implementation to import:
+
+```text
+pbot new <python|bash|ps> [name] [--copilot] [-p|--prompt <text>] [-e|--editor npp|vscode]
+```
+
+The workflow creates a utility directory in the matching language category, a working entry point, a README, and `utility.yaml`.
+
+`--copilot` means Copilot is used to generate or modify the tool based on a prompt. It does not mean the resulting utility is required to call an LLM at runtime. Supplying `-p`/`--prompt` provides the initial generation instructions. If no prompt is supplied, the workflow should ask for the desired behavior.
+
+### 2. Add an existing utility or script
+
+Use the `add` workflow when a script already exists elsewhere:
+
+```text
+pbot add <python|bash|ps> <path-to-script> [name] [--copilot] [-p|--prompt <text>] [-e|--editor npp|vscode]
+```
+
+The workflow imports or wraps the existing implementation inside this repository, preserves it as a utility, and creates its utility metadata and documentation. It must report when a target name or directory already exists instead of overwriting work silently.
+
+If `--copilot` is supplied, Copilot may adapt or package the existing script according to `-p`/`--prompt`; otherwise, copying/importing should preserve the original behavior as closely as possible.
+
+### 3. Update an existing utility
+
+Use the `update` workflow to change a registered utility:
+
+```text
+pbot update [name] [--copilot] [-p|--prompt <text>] [-e|--editor npp|vscode]
+```
+
+If `name` is omitted, only apply the broad update behavior when explicitly supported; otherwise, require or select a singular utility. Updating utility metadata should not by itself replace editor or code-generation behavior.
+
+For a utility marked `copilot: true` or invoked with `--copilot`, launch Copilot with an initial prompt asking it to update that singular tool, then ask the user what they want changed. `-p`/`--prompt` can prefill that request.
+
+For utilities not marked for Copilot, open the utility in an editor:
+
+- `-e npp` opens Notepad++.
+- `-e vscode` opens Visual Studio Code.
+- Default to Notepad++ for a single-file utility or script.
+- Default to Visual Studio Code for a utility containing multiple files.
+
+The update workflow should identify the utility's entry point and relevant project files, keep `utility.yaml` accurate, and not change unrelated utilities.
+
+### 4. Install utilities into the environment
+
+Use `install` to make utilities available to the selected environment:
+
+```text
+pbot install [all|python|bash|ps|<name>] [name]
+```
+
+Installation should offer a selection rather than silently choosing a method:
+
+- Add the utility to `PATH`, or
+- Create a shell function or alias in the selected environment/shell.
+
+The implementation must support the operating system and shell in use, including PowerShell, Bash, and common Windows launch environments. Installation should:
+
+- Be repeatable and avoid duplicate entries.
+- Clearly distinguish user-level and system-level changes.
+- Record installation state and timestamp in `utility.yaml` where applicable.
+- Install only the requested utility or category, except for `all`.
+
+## Scaffolding rules
+
+- Keep language-specific behavior in the corresponding `utilities/<type>/` scripts.
+- Keep cross-language discovery and dispatch in `pbot.py`.
+- Preserve one utility per directory.
+- Include a short README for each utility.
+- Use `utility.yaml` for durable registry metadata.
+- Make each workflow usable independently as well as through `pbot.py`.
+- Do not treat `--copilot` as a runtime API requirement. It is a creation/update workflow signal.
+
+## Documentation and implementation status
+
+Descriptions in this file describe the intended user experience. The current implementation may implement only part of it; when extending the repository, update code and documentation together and call out mismatches explicitly rather than silently changing the contract.

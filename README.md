@@ -13,12 +13,21 @@ A practical repository of small scripts and utilities.
 
 Use `pbot.py` as the primary interface for creating, importing, updating, and installing utilities.
 
+The intended workflows are:
+
+1. **New utility/script:** scaffold a utility for Python, Bash, or PowerShell.
+2. **Add existing:** import an existing script and register it in this repository.
+3. **Update existing:** launch Copilot for `--copilot` utilities and ask what to change; otherwise open the utility in Notepad++ or Visual Studio Code.
+4. **Install:** add utilities to `PATH` or create shell functions/aliases in the selected environment.
+
+See `AGENTS.md` for the complete repository conventions and intended command behavior.
+
 ## pbot Commands
 
 ```powershell
-python ./pbot.py new <python|bash|ps> [name] [--copilot]
-python ./pbot.py add <python|bash|ps> <path-to-script> [name] [--copilot]
-python ./pbot.py update [name] [--copilot]
+python ./pbot.py new <python|bash|ps> [name] [--copilot] [-p|--prompt <text>] [-e|--editor npp|vscode]
+python ./pbot.py add <python|bash|ps> <path-to-script> [name] [--copilot] [-p|--prompt <text>] [-e|--editor npp|vscode]
+python ./pbot.py update [name] [--copilot] [-p|--prompt <text>] [-e|--editor npp|vscode]
 python ./pbot.py install [all|python|bash|ps|<name>] [name]
 ```
 
