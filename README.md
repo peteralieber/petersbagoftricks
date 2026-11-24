@@ -85,6 +85,8 @@ For shell-profile installation, functions and aliases use absolute paths to the 
 
 Reinstalling an installed utility requires confirmation unless `-f/--force` is supplied. It reports the previous install method and shell when available.
 
+When reinstalling a shell-profile function or alias, `pbot` removes the existing `pbot:<name>` profile block first, then adds the updated absolute-path entry. Legacy unmarked definitions for the same name are also replaced when recognized.
+
 ### Suggested model testing
 
 Start with these comparisons:

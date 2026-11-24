@@ -100,6 +100,8 @@ Shell-profile installations must use absolute paths to utility entrypoints. Do n
 
 Before reinstalling an utility already marked as installed, stop and ask for confirmation unless `-f`/`--force` is supplied. Report the previous installation method and shell when known.
 
+Before reinstalling a shell-profile function or alias, remove the existing `pbot:<name>` block and replace it with the new absolute-path entry. Remove recognized legacy unmarked definitions with the same name rather than appending duplicates.
+
 ## Scaffolding rules
 
 - Keep language-specific behavior in the corresponding `utilities/<type>/` scripts.

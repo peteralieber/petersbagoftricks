@@ -445,6 +445,44 @@ def append_unique(path: Path, line: str) -> None:
             handle.write(line + "\n")
 
 
+def replace_profile_entry(path: Path, name: str, entry: str, shell: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    content = path.read_text(encoding="utf-8") if path.exists() else ""
+    escaped_name = re.escape(name)
+
+    if shell == "powershell":
+        marked = re.compile(
+            rf"(?ms)^# pbot:{escaped_name}:start\r?\n.*?"
+            rf"^# pbot:{escaped_name}:end\r?\n?",
+        )
+        content = marked.sub("", content)
+        legacy = re.compile(
+            rf"(?im)^function\s+{escaped_name}\s*\{{.*?\}}\s*$"
+            rf"|^Set-Alias(?:\s+-Name)?\s+{escaped_name}\b.*$"
+            rf"|^New-Alias(?:\s+-Name)?\s+{escaped_name}\b.*$",
+        )
+    else:
+        marked = re.compile(
+            rf"(?ms)^# pbot:{escaped_name}:start\n.*?"
+            rf"^# pbot:{escaped_name}:end\n?",
+        )
+        content = marked.sub("", content)
+        legacy = re.compile(
+            rf"(?ms)^{escaped_name}\(\)\s*\{{.*?^\}}\s*$"
+            rf"|(?m)^alias\s+{escaped_name}=.*$"
+            rf"|(?m)^{escaped_name}=.*$",
+        )
+
+    content = legacy.sub("", content)
+    content = content.rstrip() + ("\n" if content else "")
+    block = (
+        f"# pbot:{name}:start\n"
+        f"{entry}\n"
+        f"# pbot:{name}:end\n"
+    )
+    path.write_text(content + block, encoding="utf-8")
+
+
 def bin_dir() -> Path:
     if os.name == "nt":
         return Path.home() / ".local" / "bin"
@@ -550,7 +588,7 @@ def install_shell_alias(registry: Path, shell: str) -> None:
         else:
             escaped = str(entry).replace("'", "''")
             line = f"function {name} {{ & '{escaped}' @args }}"
-        append_unique(profile_path, line)
+        replace_profile_entry(profile_path, name, line, "powershell")
         return
 
     if shell in {"bash", "zsh"}:
@@ -564,7 +602,7 @@ def install_shell_alias(registry: Path, shell: str) -> None:
             line = f'{name}() {{ bash "{entry}" "$@"; }}'
         else:
             line = f'{name}() {{ pwsh -NoProfile -File "{entry}" "$@"; }}'
-        append_unique(profile, line)
+        replace_profile_entry(profile, name, line, shell)
         return
 
     raise ValueError("Shell must be 'powershell', 'bash', or 'zsh'")
