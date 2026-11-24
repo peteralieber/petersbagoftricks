@@ -356,20 +356,19 @@ def launch_copilot(
 
     env, resolved_model = copilot_environment(model, ollama, offline)
     utility_dir = registry.parent.resolve()
-    read_project = str(REPO_ROOT.resolve()).replace("/", "\\")
-    write_utility = str(utility_dir).replace("/", "\\") + "\\**"
+    read_project = str(REPO_ROOT.resolve())
+    write_utility = str(utility_dir) + os.sep + "**"
 
     cmd = [
         "copilot",
         "-i",
         full_prompt,
-        "--trust-folder",
         "--mode",
         "autopilot",
         "--add-dir",
         str(REPO_ROOT),
         "--allow-tool=write(" + write_utility + ")",
-        "--allow-tool=read(" + read_project + "\\**)",
+        "--allow-tool=read(" + read_project + os.sep + "**)",
         "--allow-all-tools",
         "--allow-all-urls",
     ]

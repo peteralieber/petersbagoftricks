@@ -73,7 +73,8 @@ Before a `new --copilot` workflow is scaffolded, Copilot classifies the descript
 
 `new --copilot`, `add --copilot`, and `update --copilot` start an inline Copilot session in autopilot/auto-permission mode:
 
-- The utility folder is the working directory and is trusted for the run.
+- The utility folder is the working directory.
+- `--trust-folder` is omitted because this CLI build only supports it with non-interactive `-p` mode.
 - File writes are available within the utility folder.
 - The complete repository is added as a read context.
 - Web and URL access is permitted.
