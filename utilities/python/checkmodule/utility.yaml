@@ -1,0 +1,10 @@
+name: checkmodule
+type: python
+entry: cli
+copilot: true
+model: claude-haiku-4.5
+ollama_model: 
+source_path: 
+created_by: new
+created_at: 2026-11-24T03:58:49Z
+installed: false

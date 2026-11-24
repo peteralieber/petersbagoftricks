@@ -1,0 +1,14 @@
+[project]
+name = "checkmodule"
+version = "0.1.0"
+description = "Small utility: checkmodule"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+checkmodule = "checkmodule.cli:main"
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
