@@ -96,6 +96,8 @@ The implementation must support the operating system and shell in use, including
 - Record installation state and timestamp in `utility.yaml` where applicable.
 - Install only the requested utility or category, except for `all`.
 
+Shell-profile installations must use absolute paths to utility entrypoints. Do not generate functions that depend on repository-relative paths or the current working directory.
+
 ## Scaffolding rules
 
 - Keep language-specific behavior in the corresponding `utilities/<type>/` scripts.

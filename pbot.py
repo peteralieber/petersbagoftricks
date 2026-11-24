@@ -524,7 +524,8 @@ def install_shell_alias(registry: Path, shell: str) -> None:
     data = parse_simple_yaml(registry)
     kind = normalize_tool_type(data.get("type", ""))
     name = data.get("name", registry.parent.name)
-    entry = utility_entry(registry)
+    entry = utility_entry(registry).resolve()
+    utility_dir = registry.parent.resolve()
 
     if shell == "powershell":
         profile = run_capture([
@@ -535,18 +536,30 @@ def install_shell_alias(registry: Path, shell: str) -> None:
         ])
         profile_path = Path(profile.strip())
         if kind == "python":
-            line = f'function {name} {{ python -m {name}.cli @args }}'
+            cli_entry = utility_dir / "src" / name / "cli.py"
+            if not cli_entry.exists():
+                cli_entry = entry
+            escaped = str(cli_entry.resolve()).replace("'", "''")
+            line = f"function {name} {{ & '{escaped}' @args }}"
+            if cli_entry.suffix == ".py":
+                escaped_python = str(cli_entry.resolve()).replace("'", "''")
+                line = f"function {name} {{ python '{escaped_python}' @args }}"
         elif kind == "bash":
-            line = f'function {name} {{ bash "{entry}" @args }}'
+            escaped = str(entry).replace("'", "''")
+            line = f"function {name} {{ bash '{escaped}' @args }}"
         else:
-            line = f'function {name} {{ & "{entry}" @args }}'
+            escaped = str(entry).replace("'", "''")
+            line = f"function {name} {{ & '{escaped}' @args }}"
         append_unique(profile_path, line)
         return
 
     if shell in {"bash", "zsh"}:
         profile = Path.home() / (".zshrc" if shell == "zsh" else ".bashrc")
         if kind == "python":
-            line = f'{name}() {{ python -m {name}.cli "$@"; }}'
+            cli_entry = utility_dir / "src" / name / "cli.py"
+            if not cli_entry.exists():
+                cli_entry = entry
+            line = f'{name}() {{ python "{cli_entry.resolve()}" "$@"; }}'
         elif kind == "bash":
             line = f'{name}() {{ bash "{entry}" "$@"; }}'
         else:

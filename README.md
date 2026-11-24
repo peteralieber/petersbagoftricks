@@ -81,6 +81,8 @@ Before a `new --copilot` workflow is scaffolded, Copilot classifies the descript
 - Web and URL access is permitted.
 - When Copilot exits, the invoking shell remains in the directory where `pbot` was started.
 
+For shell-profile installation, functions and aliases use absolute paths to the repository utility entrypoint. They work without a current working directory inside this repository.
+
 ### Suggested model testing
 
 Start with these comparisons:
