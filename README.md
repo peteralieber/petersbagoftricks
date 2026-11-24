@@ -29,7 +29,58 @@ python ./pbot.py new <python|bash|ps> [name] [--copilot] [-p|--prompt <text>]
 python ./pbot.py add <python|bash|ps> <path-to-script> [name] [--copilot] [-p|--prompt <text>]
 python ./pbot.py update [name] [--copilot] [-p|--prompt <text>] [-e|--editor npp|vscode]
 python ./pbot.py install [all|python|bash|ps|<name>] [name] [-m|--method path|shell] [-s|--shell powershell|bash|zsh]
+python ./pbot.py models
+python ./pbot.py scope "<description>" [--decision-model haiku] [--ollama <model>] [--offline]
 ```
+
+## Copilot models
+
+Copilot-enabled utility workflows accept `-m|--model` or `--ollama`:
+
+```powershell
+python ./pbot.py models
+python ./pbot.py new python csv_summary --copilot -p "Create a CSV summary tool" --model haiku
+python ./pbot.py update csv_summary --copilot -p "Add JSON output" --model sonnet
+python ./pbot.py new python folder_digest --copilot --ollama granite4.2:3b --offline
+```
+
+Preset aliases:
+
+| Alias | Suggested use |
+| --- | --- |
+| `haiku` | Fast, low-cost utility generation and default scope decisions |
+| `sonnet` | Mid-tier generation or updates when a utility needs more code reasoning |
+| `terra` | Mid/high coding option for difficult utility implementation |
+| `luna` | Mid/high coding option for structured or complex utilities |
+| `mai-flash` | Local/edge coding option for offline or latency-sensitive testing |
+
+Raw Copilot model IDs may also be supplied to `--model`. Ollama models use `--ollama <name>` and `ollama list` provides the downloaded model names. The scope decision uses `haiku` by default and can be overridden with `--decision-model`.
+
+Before a `new --copilot` workflow is scaffolded, Copilot classifies the description as a focused utility or a larger app. App-like requests stop with guidance to create a separate project.
+
+### Suggested model testing
+
+Start with these comparisons:
+
+| Test | Decision model | Generation model | Prompt |
+| --- | --- | --- | --- |
+| Scope accuracy | `haiku` | none | Rename image files by capture date |
+| App rejection | `haiku` | none | Build a task manager with accounts, database, and admin dashboard |
+| Simple utility | `haiku` | `mai-flash` or `granite4.2:3b` | Create a CSV row-count and column-summary command |
+| Moderate utility | `haiku` | `sonnet` or `granite4.2:8b` | Convert JSON records to CSV with configurable nested fields |
+| Complex utility | `sonnet` | `terra` or `luna` | Scan PowerShell scripts and report risky commands with examples |
+
+Commands:
+
+```powershell
+python ./pbot.py scope "Rename image files by capture date" --decision-model haiku
+python ./pbot.py scope "Build a task manager with accounts, database, and admin dashboard" --decision-model haiku
+python ./pbot.py new python csv_summary --copilot -p "Create a CSV row-count and column-summary command" --model haiku
+python ./pbot.py new python csv_summary --copilot -p "Create a CSV row-count and column-summary command" --model sonnet
+python ./pbot.py new python csv_summary --copilot -p "Create a CSV row-count and column-summary command" --ollama granite4.2:3b --offline
+```
+
+For Ollama tests, run `ollama list`, use a downloaded model name, and ensure it supports tool calling. Compare success rate, code correctness, prompt time, and whether the model remains inside the utility scope. Keep the 3B model first; move to 8B or a hosted mid-tier model if tool calls or multi-file reasoning fail.
 
 ## Registry
 

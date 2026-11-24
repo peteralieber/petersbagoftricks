@@ -9,10 +9,20 @@ import shutil
 import subprocess
 import sys
 import sysconfig
+import json
 from pathlib import Path
 from typing import Dict, Iterable, List
 
 REPO_ROOT = Path(__file__).resolve().parent
+
+MODEL_PRESETS = {
+    "haiku": "claude-haiku-4.5",
+    "sonnet": "claude-sonnet-5",
+    "terra": "gpt-6.1-terra",
+    "luna": "gpt-6-luna",
+    "mai-flash": "mai-code-2-flash",
+    "mai-code-flash": "mai-code-2-flash",
+}
 
 
 def normalize_tool_type(raw: str) -> str:
@@ -58,6 +68,9 @@ def write_simple_yaml(path: Path, data: Dict[str, str]) -> None:
         "type",
         "entry",
         "copilot",
+        "model",
+        "ollama_model",
+        "decision_model",
         "source_path",
         "created_by",
         "created_at",
@@ -192,12 +205,135 @@ def ask_for_prompt(action: str, utility_name: str) -> str:
     return input("Describe what you want Copilot to do: ").strip()
 
 
-def launch_copilot(registry: Path, prompt: str | None, action: str) -> None:
+def classify_scope(
+    description: str,
+    decision_model: str | None,
+    ollama: str | None,
+    offline: bool,
+) -> str:
+    if ollama:
+        validate_ollama(ollama)
+    prompt = (
+        "Classify this request strictly as utility or app. "
+        "A utility is a small, focused script or command for one task and can normally be "
+        "implemented in one or a few files. An app has substantial UI, persistent state, "
+        "authentication, multiple workflows, or a multi-component architecture. "
+        "Reply with exactly: utility or app. Description: "
+        + description
+    )
+    env, resolved_model = copilot_environment(decision_model or "haiku", ollama, offline)
+    cmd = ["copilot", "-p", prompt, "--silent"]
+    if resolved_model:
+        cmd.extend(["--model", resolved_model])
+
+    try:
+        result = subprocess.run(
+            cmd,
+            check=True,
+            cwd=REPO_ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        details = (exc.stderr or "").strip()
+        message = "Copilot could not complete the utility scope decision."
+        if details:
+            message += " " + details
+        raise RuntimeError(message) from exc
+
+    answer = result.stdout.lower()
+    if "utility" in answer and "app" not in answer:
+        return "utility"
+    if "app" in answer:
+        return "app"
+
+    first_line = answer.strip().splitlines()[0] if answer.strip() else ""
+    if first_line.startswith("{"):
+        try:
+            parsed = json.loads(first_line)
+            return str(parsed.get("classification", "")).lower()
+        except json.JSONDecodeError:
+            pass
+    raise RuntimeError("The scope decision model did not return utility or app.")
+
+
+def resolve_model(model: str | None) -> str:
+    if not model:
+        return "claude-haiku-4.5"
+    return MODEL_PRESETS.get(model.lower(), model)
+
+
+def copilot_environment(model: str | None, ollama: str | None, offline: bool) -> tuple[dict[str, str], str | None]:
+    env = os.environ.copy()
+    resolved_model = resolve_model(model)
+
+    if ollama:
+        ollama_host = env.get("OLLAMA_HOST", "http://127.0.0.1:11434").strip()
+        if "://" not in ollama_host:
+            ollama_host = "http://" + ollama_host
+        env["COPILOT_PROVIDER_BASE_URL"] = ollama_host.rstrip("/") + "/v1"
+        env["COPILOT_PROVIDER_TYPE"] = "openai"
+        env["COPILOT_MODEL"] = ollama
+        env["COPILOT_PROVIDER_MODEL_ID"] = ollama
+        env["COPILOT_PROVIDER_WIRE_MODEL"] = ollama
+        env["COPILOT_PROVIDER_MAX_PROMPT_TOKENS"] = env.get(
+            "COPILOT_PROVIDER_MAX_PROMPT_TOKENS",
+            "32768",
+        )
+        env["COPILOT_PROVIDER_MAX_OUTPUT_TOKENS"] = env.get(
+            "COPILOT_PROVIDER_MAX_OUTPUT_TOKENS",
+            "2048",
+        )
+        resolved_model = None
+
+    if offline:
+        env["COPILOT_OFFLINE"] = "true"
+
+    return env, resolved_model
+
+
+def validate_ollama(model: str) -> None:
+    if shutil.which("ollama") is None:
+        raise RuntimeError("Ollama is not available on PATH.")
+    try:
+        result = subprocess.run(
+            ["ollama", "list"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError("Ollama is installed but could not list local models.") from exc
+    names = {
+        line.split()[0]
+        for line in result.stdout.splitlines()[1:]
+        if line.strip()
+    }
+    if model not in names:
+        available = ", ".join(sorted(names)) or "none"
+        raise RuntimeError(
+            f"Ollama model '{model}' is not downloaded. Available models: {available}. "
+            f"Install it with: ollama pull {model}"
+        )
+
+
+def launch_copilot(
+    registry: Path,
+    prompt: str | None,
+    action: str,
+    model: str | None = None,
+    ollama: str | None = None,
+    offline: bool = False,
+    reasoning_effort: str | None = None,
+) -> None:
     if shutil.which("copilot") is None:
         raise RuntimeError(
             "Copilot CLI is not available on PATH. Install/authenticate it, or use "
             "-e npp or -e vscode for manual editing."
         )
+    if ollama:
+        validate_ollama(ollama)
 
     data = parse_simple_yaml(registry)
     name = data.get("name", registry.parent.name)
@@ -209,8 +345,18 @@ def launch_copilot(registry: Path, prompt: str | None, action: str) -> None:
     if action == "Update":
         full_prompt += " Ask the user what they want to change before making changes."
 
-    # Interactive mode keeps the Copilot CLI session open for follow-up requests.
-    run(["copilot", "-i", full_prompt], registry.parent)
+    env, resolved_model = copilot_environment(model, ollama, offline)
+    cmd = ["copilot", "-i", full_prompt]
+    if resolved_model:
+        cmd.extend(["--model", resolved_model])
+    if reasoning_effort:
+        cmd.extend(["--reasoning-effort", reasoning_effort])
+
+    data["model"] = ollama or resolved_model or "ollama"
+    data["ollama_model"] = ollama or ""
+    write_simple_yaml(registry, data)
+
+    subprocess.run(cmd, check=True, cwd=registry.parent, env=env)
 
 
 def resolve_editor(registry: Path, editor: str | None) -> str:
@@ -414,7 +560,15 @@ def cmd_add(args: argparse.Namespace) -> None:
     registry = find_registry_by_name(name)
     if args.copilot:
         initial = args.prompt or ask_for_prompt("Adapt and add", parse_simple_yaml(registry).get("name", name))
-        launch_copilot(registry, initial, "Adapt and add")
+        launch_copilot(
+            registry,
+            initial,
+            "Adapt and add",
+            model=args.model,
+            ollama=args.ollama,
+            offline=args.offline,
+            reasoning_effort=args.reasoning_effort,
+        )
 
 
 def cmd_new(args: argparse.Namespace) -> None:
@@ -423,6 +577,22 @@ def cmd_new(args: argparse.Namespace) -> None:
     if not name:
         stamp = dt.datetime.utcnow().strftime("%Y%m%d%H%M%S")
         name = f"{tool_type}_tool_{stamp}"
+
+    if args.copilot:
+        description = args.prompt or ask_for_prompt("Create", name)
+        classification = classify_scope(
+            description,
+            args.decision_model,
+            args.ollama,
+            args.offline,
+        )
+        if classification == "app":
+            raise RuntimeError(
+                "This description is closer to an app than a utility. "
+                "Create it as a separate project rather than adding a new utility."
+            )
+        args.prompt = description
+
     dispatch_new(tool_type, name, args.copilot)
 
     if args.copilot:
@@ -431,6 +601,10 @@ def cmd_new(args: argparse.Namespace) -> None:
             registry,
             args.prompt,
             "Create or complete",
+            model=args.model,
+            ollama=args.ollama,
+            offline=args.offline,
+            reasoning_effort=args.reasoning_effort,
         )
 
 
@@ -454,7 +628,15 @@ def cmd_update(args: argparse.Namespace) -> None:
         mark_updated(registry, args.copilot)
 
         if use_copilot:
-            launch_copilot(registry, args.prompt, "Update")
+            launch_copilot(
+                registry,
+                args.prompt,
+                "Update",
+                model=args.model,
+                ollama=args.ollama,
+                offline=args.offline,
+                reasoning_effort=args.reasoning_effort,
+            )
         else:
             open_in_editor(registry, args.editor)
         print(f"Updated {registry.relative_to(REPO_ROOT)}")
@@ -505,8 +687,48 @@ def cmd_install(args: argparse.Namespace) -> None:
         print(f"Installed {parse_simple_yaml(registry).get('name', registry.parent.name)} via {method}")
 
 
+def cmd_models(args: argparse.Namespace) -> None:
+    print("Model presets:")
+    for alias, model_id in MODEL_PRESETS.items():
+        print(f"  {alias:<16} {model_id}")
+    print()
+    print("Ollama:")
+    print("  pbot new python demo --copilot --ollama granite4.2:3b")
+    print("  pbot new python demo --copilot --ollama gemma4:e2b")
+
+
+def cmd_scope(args: argparse.Namespace) -> None:
+    classification = classify_scope(
+        args.prompt,
+        args.decision_model,
+        args.ollama,
+        args.offline,
+    )
+    print(classification)
+
+
 def add_prompt_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("-p", "--prompt", help="Initial Copilot prompt")
+    parser.add_argument("-m", "--model", help="Copilot model ID or preset: haiku, sonnet, terra, luna, mai-flash")
+    parser.add_argument(
+        "--ollama",
+        metavar="MODEL",
+        help="Use a local Ollama model by name (for example granite4.2:3b)",
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Disable network access for a local or BYOK provider",
+    )
+    parser.add_argument(
+        "--reasoning-effort",
+        choices=["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+        help="Optional Copilot reasoning effort",
+    )
+    parser.add_argument(
+        "--decision-model",
+        help="Model preset/ID used only for utility-vs-app scope decisions (default: haiku)",
+    )
 
 
 def add_common_generation_arguments(parser: argparse.ArgumentParser) -> None:
@@ -545,6 +767,16 @@ def build_parser() -> argparse.ArgumentParser:
     install_p.add_argument("-m", "--method", choices=["path", "shell"], help="PATH or shell alias/function")
     install_p.add_argument("-s", "--shell", choices=["powershell", "pwsh", "bash", "zsh"], help="Selected shell")
     install_p.set_defaults(func=cmd_install)
+
+    models_p = sub.add_parser("models", help="List suggested model presets")
+    models_p.set_defaults(func=cmd_models)
+
+    scope_p = sub.add_parser("scope", help="Classify a description as utility or app")
+    scope_p.add_argument("prompt")
+    scope_p.add_argument("--decision-model", help="Model preset/ID for the scope decision")
+    scope_p.add_argument("--ollama", metavar="MODEL", help="Use a local Ollama model")
+    scope_p.add_argument("--offline", action="store_true", help="Disable Copilot network access")
+    scope_p.set_defaults(func=cmd_scope)
 
     return parser
 

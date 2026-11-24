@@ -23,9 +23,15 @@ Use the `new` workflow when there is no existing implementation to import:
 pbot new <python|bash|ps> [name] [--copilot] [-p|--prompt <text>]
 ```
 
+Generation supports `-m|--model`, `--decision-model`, `--ollama`, `--offline`, and `--reasoning-effort`.
+
+Before Copilot scaffolding starts, run a scope decision using the decision model (default: `haiku`). Stop an app-like request and recommend a separate project.
+
 The workflow creates a utility directory in the matching language category, a working entry point, a README, and `utility.yaml`.
 
 `--copilot` means Copilot is used to generate or modify the tool based on a prompt. It does not mean the resulting utility is required to call an LLM at runtime. Supplying `-p`/`--prompt` provides the initial generation instructions. If no prompt is supplied, the workflow should ask for the desired behavior.
+
+Use `-m`/`--model` to select a model preset or raw model ID. Use `--ollama <model>` to run through the local Ollama OpenAI-compatible endpoint, and `--offline` to prevent Copilot network access. Utility scope decisions use `haiku` by default; override them with `--decision-model`.
 
 ### 2. Add an existing utility or script
 
