@@ -591,6 +591,36 @@ def mark_installed(registry: Path, method: str, shell: str | None) -> None:
     write_simple_yaml(registry, data)
 
 
+def confirm_reinstall(registry: Path, method: str, force: bool) -> bool:
+    data = parse_simple_yaml(registry)
+    name = data.get("name", registry.parent.name)
+
+    if data.get("installed", "").lower() != "true":
+        return True
+
+    previous_method = data.get("installed_method")
+    previous_shell = data.get("installed_shell")
+    details = []
+    if previous_method:
+        details.append(f"method: {previous_method}")
+    if previous_shell:
+        details.append(f"shell: {previous_shell}")
+    suffix = f" ({', '.join(details)})" if details else ""
+
+    if force:
+        print(f"Reinstalling utility '{name}' via {method}{suffix}.")
+        return True
+
+    answer = input(
+        f"Utility '{name}' is already installed{suffix}. Reinstall via {method}? [y/N]: "
+    ).strip().lower()
+    if answer in {"y", "yes"}:
+        return True
+
+    print(f"Skipped utility '{name}'.")
+    return False
+
+
 def cmd_add(args: argparse.Namespace) -> None:
     tool_type = normalize_tool_type(args.tool_type)
     dispatch_add(tool_type, args.path_to_script, args.name, args.copilot)
@@ -718,6 +748,8 @@ def cmd_install(args: argparse.Namespace) -> None:
         raise ValueError("No matching utilities found.")
 
     for registry in targets:
+        if not confirm_reinstall(registry, method, args.force):
+            continue
         if method == "path":
             install_script_path(registry)
         elif method == "shell":
@@ -852,6 +884,7 @@ def build_parser() -> argparse.ArgumentParser:
     install_p.add_argument("name", nargs="?")
     install_p.add_argument("-m", "--method", choices=["path", "shell"], help="PATH or shell alias/function")
     install_p.add_argument("-s", "--shell", choices=["powershell", "pwsh", "bash", "zsh"], help="Selected shell")
+    install_p.add_argument("-f", "--force", action="store_true", help="Reinstall existing utilities without confirmation")
     install_p.set_defaults(func=cmd_install)
 
     models_p = sub.add_parser("models", help="List suggested model presets")

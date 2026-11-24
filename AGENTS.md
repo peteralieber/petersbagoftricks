@@ -81,7 +81,7 @@ Use `pbot remove <name>` to delete one registered utility directory. By default,
 Use `install` to make utilities available to the selected environment:
 
 ```text
-pbot install [all|python|bash|ps|<name>] [name] [-m|--method path|shell] [-s|--shell powershell|bash|zsh]
+pbot install [all|python|bash|ps|<name>] [name] [-m|--method path|shell] [-s|--shell powershell|bash|zsh] [-f|--force]
 ```
 
 Installation should offer a selection rather than silently choosing a method:
@@ -97,6 +97,8 @@ The implementation must support the operating system and shell in use, including
 - Install only the requested utility or category, except for `all`.
 
 Shell-profile installations must use absolute paths to utility entrypoints. Do not generate functions that depend on repository-relative paths or the current working directory.
+
+Before reinstalling an utility already marked as installed, stop and ask for confirmation unless `-f`/`--force` is supplied. Report the previous installation method and shell when known.
 
 ## Scaffolding rules
 

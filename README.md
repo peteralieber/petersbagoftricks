@@ -36,7 +36,7 @@ See `AGENTS.md` for the complete repository conventions and intended command beh
 python ./pbot.py new <python|bash|ps> [name] [--copilot] [-p|--prompt <text>]
 python ./pbot.py add <python|bash|ps> <path-to-script> [name] [--copilot] [-p|--prompt <text>]
 python ./pbot.py update|edit [name] [--copilot] [--force-editor] [-p|--prompt <text>] [-e|--editor npp|vscode]
-python ./pbot.py install [all|python|bash|ps|<name>] [name] [-m|--method path|shell] [-s|--shell powershell|bash|zsh]
+python ./pbot.py install [all|python|bash|ps|<name>] [name] [-m|--method path|shell] [-s|--shell powershell|bash|zsh] [-f|--force]
 python ./pbot.py models
 python ./pbot.py scope "<description>" [--decision-model haiku] [--ollama <model>] [--offline]
 python ./pbot.py list
@@ -82,6 +82,8 @@ Before a `new --copilot` workflow is scaffolded, Copilot classifies the descript
 - When Copilot exits, the invoking shell remains in the directory where `pbot` was started.
 
 For shell-profile installation, functions and aliases use absolute paths to the repository utility entrypoint. They work without a current working directory inside this repository.
+
+Reinstalling an installed utility requires confirmation unless `-f/--force` is supplied. It reports the previous install method and shell when available.
 
 ### Suggested model testing
 
