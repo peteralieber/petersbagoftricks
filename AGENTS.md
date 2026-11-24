@@ -54,8 +54,10 @@ If `--copilot` is supplied, Copilot may adapt or package the existing script acc
 Use the `update` workflow to change a registered utility:
 
 ```text
-pbot update [name] [--copilot] [-p|--prompt <text>] [-e|--editor npp|vscode]
+pbot update|edit [name] [--copilot] [--force-editor] [-p|--prompt <text>] [-e|--editor npp|vscode]
 ```
+
+`edit` is an alias for `update`. Use `--force-editor` to manually edit even a Copilot-marked utility. Supplying `-e/--editor npp|vscode` also forces manual editor mode and selects the editor.
 
 If `name` is omitted, only apply the broad update behavior when explicitly supported; otherwise, require or select a singular utility. Updating utility metadata should not by itself replace editor or code-generation behavior.
 

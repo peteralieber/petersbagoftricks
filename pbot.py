@@ -651,7 +651,8 @@ def cmd_update(args: argparse.Namespace) -> None:
     for registry in targets:
         data = parse_simple_yaml(registry)
         marked_copilot = data.get("copilot", "").lower() == "true"
-        use_copilot = marked_copilot or args.copilot
+        force_editor = getattr(args, "force_editor", False) or args.editor is not None
+        use_copilot = (marked_copilot or args.copilot) and not force_editor
         mark_updated(registry, args.copilot)
 
         if use_copilot:
@@ -799,6 +800,11 @@ def add_prompt_argument(parser: argparse.ArgumentParser) -> None:
 
 def add_common_generation_arguments(parser: argparse.ArgumentParser) -> None:
     add_prompt_argument(parser)
+    parser.add_argument(
+        "--force-editor",
+        action="store_true",
+        help="Open the utility in an editor instead of launching Copilot",
+    )
     parser.add_argument("-e", "--editor", choices=["npp", "vscode"], help="Editor for manual updates")
 
 
@@ -814,7 +820,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_prompt_argument(add_p)
     add_p.set_defaults(func=cmd_add)
 
-    update_p = sub.add_parser("update", help="Update an existing utility")
+    update_p = sub.add_parser("update", aliases=["edit"], help="Update or manually edit an existing utility")
     update_p.add_argument("name", nargs="?")
     update_p.add_argument("--copilot", action="store_true")
     add_common_generation_arguments(update_p)
