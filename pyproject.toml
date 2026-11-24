@@ -1,0 +1,17 @@
+[project]
+name = "peters-bag-of-tricks"
+version = "0.1.0"
+description = "Utilities and scaffolding tools for Peter's Bag of Tricks"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+pbot = "pbot:main"
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["pbot"]

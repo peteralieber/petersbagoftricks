@@ -13,6 +13,14 @@ A practical repository of small scripts and utilities.
 
 Use `pbot.py` as the primary interface for creating, importing, updating, and installing utilities.
 
+You can run the manager through `uv` or install it as a command:
+
+```powershell
+uv run pbot --help
+uv tool install .
+pbot --help
+```
+
 The intended workflows are:
 
 1. **New utility/script:** scaffold a utility for Python, Bash, or PowerShell.
