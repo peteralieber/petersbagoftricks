@@ -40,6 +40,7 @@ python ./pbot.py install [all|python|bash|ps|<name>] [name] [-m|--method path|sh
 python ./pbot.py models
 python ./pbot.py scope "<description>" [--decision-model haiku] [--ollama <model>] [--offline]
 python ./pbot.py list
+python ./pbot.py remove <name> [-f|--force]
 ```
 
 Use `pbot new ... -f` or `pbot new ... --force` to replace an existing utility directory with a fresh scaffold.

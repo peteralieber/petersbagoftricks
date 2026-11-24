@@ -753,6 +753,26 @@ def cmd_list(args: argparse.Namespace) -> None:
         )
 
 
+def cmd_remove(args: argparse.Namespace) -> None:
+    registry = find_registry_by_name(args.name)
+    utility_dir = registry.parent.resolve()
+    data = parse_simple_yaml(registry)
+
+    if not args.force:
+        answer = input(
+            f"Remove utility '{args.name}' and delete {utility_dir.relative_to(REPO_ROOT)}? [y/N]: "
+        ).strip().lower()
+        if answer not in {"y", "yes"}:
+            print("Removal cancelled.")
+            return
+
+    if utility_dir == REPO_ROOT or REPO_ROOT not in utility_dir.parents:
+        raise RuntimeError("Refusing to remove a directory outside the repository.")
+
+    shutil.rmtree(utility_dir)
+    print(f"Removed utility '{data.get('name', args.name)}'")
+
+
 def add_prompt_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("-p", "--prompt", help="Initial Copilot prompt")
     parser.add_argument("-m", "--model", help="Copilot model ID or preset: haiku, sonnet, terra, luna, mai-flash")
@@ -827,6 +847,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     list_p = sub.add_parser("list", help="List all registered utilities")
     list_p.set_defaults(func=cmd_list)
+
+    remove_p = sub.add_parser("remove", help="Delete a registered utility")
+    remove_p.add_argument("name", help="Utility name")
+    remove_p.add_argument("-f", "--force", action="store_true", help="Delete without confirmation")
+    remove_p.set_defaults(func=cmd_remove)
 
     return parser
 

@@ -70,6 +70,10 @@ For utilities not marked for Copilot, open the utility in an editor:
 
 The update workflow should identify the utility's entry point and relevant project files, keep `utility.yaml` accurate, and not change unrelated utilities.
 
+### Remove a utility
+
+Use `pbot remove <name>` to delete one registered utility directory. By default, require confirmation; `-f`/`--force` skips confirmation. Refuse paths outside the repository.
+
 ### 4. Install utilities into the environment
 
 Use `install` to make utilities available to the selected environment:
