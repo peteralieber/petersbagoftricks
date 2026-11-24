@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import re
+import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,14 +26,16 @@ def write_registry(path: Path, name: str, copilot: bool, created_by: str, source
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def scaffold_new(name: str, copilot: bool) -> Path:
+def scaffold_new(name: str, copilot: bool, force: bool) -> Path:
     if not re.match(r"^[a-z][a-z0-9_]*$", name):
         raise ValueError("Name must be snake_case and start with a letter.")
 
     util_root = PYTHON_UTILS / name
     src_root = util_root / "src" / name
     if util_root.exists():
-        raise FileExistsError(f"Utility '{name}' already exists at {util_root}")
+        if not force:
+            raise FileExistsError(f"Utility '{name}' already exists at {util_root}")
+        shutil.rmtree(util_root)
 
     src_root.mkdir(parents=True)
 
@@ -86,9 +89,10 @@ def main() -> None:
     parser.add_argument("name")
     parser.add_argument("--copilot", action="store_true")
     parser.add_argument("-p", "--prompt")
+    parser.add_argument("-f", "--force", action="store_true")
     args = parser.parse_args()
 
-    created = scaffold_new(args.name, args.copilot)
+    created = scaffold_new(args.name, args.copilot, args.force)
     print(f"Created Python utility scaffold: {created.relative_to(ROOT)}")
 
 

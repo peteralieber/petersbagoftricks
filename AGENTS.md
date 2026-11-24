@@ -23,6 +23,8 @@ Use the `new` workflow when there is no existing implementation to import:
 pbot new <python|bash|ps> [name] [--copilot] [-p|--prompt <text>]
 ```
 
+Add `-f`/`--force` to overwrite an existing utility directory with a new scaffold. Without it, existing utilities must not be overwritten.
+
 Generation supports `-m|--model`, `--decision-model`, `--ollama`, `--offline`, and `--reasoning-effort`.
 
 Before Copilot scaffolding starts, run a scope decision using the decision model (default: `haiku`). Stop an app-like request and recommend a separate project.

@@ -3,6 +3,13 @@ set -euo pipefail
 
 NAME="${1:-}"
 COPILOT="${2:-}"
+FORCE="${3:-}"
+
+for arg in "$@"; do
+  if [[ "$arg" == "--force" || "$arg" == "-f" ]]; then
+    FORCE="--force"
+  fi
+done
 
 if [[ -z "$NAME" ]]; then
   echo "Usage: new.sh <name> [--copilot]"
@@ -18,8 +25,12 @@ ROOT="utilities/bash/$NAME"
 SCRIPT_PATH="$ROOT/$NAME.sh"
 
 if [[ -d "$ROOT" ]]; then
-  echo "Utility '$NAME' already exists at $ROOT"
-  exit 1
+  if [[ "$FORCE" == "--force" ]]; then
+    rm -rf "$ROOT"
+  else
+    echo "Utility '$NAME' already exists at $ROOT"
+    exit 1
+  fi
 fi
 
 mkdir -p "$ROOT"

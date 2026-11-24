@@ -39,7 +39,10 @@ python ./pbot.py update [name] [--copilot] [-p|--prompt <text>] [-e|--editor npp
 python ./pbot.py install [all|python|bash|ps|<name>] [name] [-m|--method path|shell] [-s|--shell powershell|bash|zsh]
 python ./pbot.py models
 python ./pbot.py scope "<description>" [--decision-model haiku] [--ollama <model>] [--offline]
+python ./pbot.py list
 ```
+
+Use `pbot new ... -f` or `pbot new ... --force` to replace an existing utility directory with a fresh scaffold.
 
 ## Copilot models
 

@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory = $true)]
     [string]$Name,
-    [switch]$Copilot
+    [switch]$Copilot,
+    [switch]$Force
 )
 
 $ErrorActionPreference = "Stop"
@@ -14,7 +15,10 @@ $root = Join-Path "utilities/powershell" $Name
 $scriptPath = Join-Path $root "$Name.ps1"
 
 if (Test-Path $root) {
-    throw "Utility '$Name' already exists at $root"
+    if (-not $Force) {
+        throw "Utility '$Name' already exists at $root"
+    }
+    Remove-Item -LiteralPath $root -Recurse -Force
 }
 
 New-Item -ItemType Directory -Path $root -Force | Out-Null

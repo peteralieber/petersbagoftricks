@@ -113,17 +113,21 @@ def run(cmd: List[str], cwd: Path = REPO_ROOT) -> None:
     subprocess.run(cmd, check=True, cwd=cwd)
 
 
-def dispatch_new(tool_type: str, name: str, copilot: bool) -> None:
+def dispatch_new(tool_type: str, name: str, copilot: bool, force: bool) -> None:
     if tool_type == "python":
         cmd = [sys.executable, str(REPO_ROOT / "utilities" / "python" / "new.py"), name]
         if copilot:
             cmd.append("--copilot")
+        if force:
+            cmd.append("--force")
         run(cmd)
         return
     if tool_type == "bash":
         cmd = ["bash", "./utilities/bash/new.sh", name]
         if copilot:
             cmd.append("--copilot")
+        if force:
+            cmd.append("--force")
         run(cmd)
         return
     cmd = [
@@ -136,6 +140,8 @@ def dispatch_new(tool_type: str, name: str, copilot: bool) -> None:
     ]
     if copilot:
         cmd.append("-Copilot")
+    if force:
+        cmd.append("-Force")
     run(cmd)
 
 
@@ -376,6 +382,8 @@ def launch_copilot(
     data["ollama_model"] = ollama or ""
     write_simple_yaml(registry, data)
 
+    print("Launching Copilot with command:", " ".join(cmd))
+
     subprocess.run(cmd, check=True, cwd=registry.parent, env=env)
 
 
@@ -613,7 +621,7 @@ def cmd_new(args: argparse.Namespace) -> None:
             )
         args.prompt = description
 
-    dispatch_new(tool_type, name, args.copilot)
+    dispatch_new(tool_type, name, args.copilot, args.force)
 
     if args.copilot:
         registry = find_registry_by_name(name)
@@ -727,6 +735,25 @@ def cmd_scope(args: argparse.Namespace) -> None:
     print(classification)
 
 
+def cmd_list(args: argparse.Namespace) -> None:
+    registries = find_registries()
+    if not registries:
+        print("No utilities found.")
+        return
+
+    print(f"{'NAME':<24} {'TYPE':<12} {'COPILOT':<8} {'INSTALLED':<10} PATH")
+    for registry in registries:
+        data = parse_simple_yaml(registry)
+        name = data.get("name", registry.parent.name)
+        kind = data.get("type", "unknown")
+        copilot = data.get("copilot", "false")
+        installed = data.get("installed", "false")
+        print(
+            f"{name:<24} {kind:<12} {copilot:<8} {installed:<10} "
+            f"{registry.parent.relative_to(REPO_ROOT)}"
+        )
+
+
 def add_prompt_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("-p", "--prompt", help="Initial Copilot prompt")
     parser.add_argument("-m", "--model", help="Copilot model ID or preset: haiku, sonnet, terra, luna, mai-flash")
@@ -778,6 +805,7 @@ def build_parser() -> argparse.ArgumentParser:
     new_p.add_argument("tool_type", choices=["python", "bash", "ps"])
     new_p.add_argument("name", nargs="?")
     new_p.add_argument("--copilot", action="store_true")
+    new_p.add_argument("-f", "--force", action="store_true", help="Overwrite an existing utility")
     add_prompt_argument(new_p)
     new_p.set_defaults(func=cmd_new)
 
@@ -797,6 +825,9 @@ def build_parser() -> argparse.ArgumentParser:
     scope_p.add_argument("--ollama", metavar="MODEL", help="Use a local Ollama model")
     scope_p.add_argument("--offline", action="store_true", help="Disable Copilot network access")
     scope_p.set_defaults(func=cmd_scope)
+
+    list_p = sub.add_parser("list", help="List all registered utilities")
+    list_p.set_defaults(func=cmd_list)
 
     return parser
 
