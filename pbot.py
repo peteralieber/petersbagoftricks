@@ -344,9 +344,29 @@ def launch_copilot(
     )
     if action == "Update":
         full_prompt += " Ask the user what they want to change before making changes."
+    full_prompt += (
+        " Complete the operation and return control to the shell when the work is finished."
+    )
 
     env, resolved_model = copilot_environment(model, ollama, offline)
-    cmd = ["copilot", "-i", full_prompt]
+    utility_dir = registry.parent.resolve()
+    read_project = str(REPO_ROOT.resolve()).replace("/", "\\")
+    write_utility = str(utility_dir).replace("/", "\\") + "\\**"
+
+    cmd = [
+        "copilot",
+        "-i",
+        full_prompt,
+        "--trust-folder",
+        "--mode",
+        "autopilot",
+        "--add-dir",
+        str(REPO_ROOT),
+        "--allow-tool=write(" + write_utility + ")",
+        "--allow-tool=read(" + read_project + "\\**)",
+        "--allow-all-tools",
+        "--allow-all-urls",
+    ]
     if resolved_model:
         cmd.extend(["--model", resolved_model])
     if reasoning_effort:

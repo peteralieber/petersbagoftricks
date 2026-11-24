@@ -58,6 +58,16 @@ Raw Copilot model IDs may also be supplied to `--model`. Ollama models use `--ol
 
 Before a `new --copilot` workflow is scaffolded, Copilot classifies the description as a focused utility or a larger app. App-like requests stop with guidance to create a separate project.
 
+### Interactive Copilot session policy
+
+`new --copilot`, `add --copilot`, and `update --copilot` start an inline Copilot session in autopilot/auto-permission mode:
+
+- The utility folder is the working directory and is trusted for the run.
+- File writes are available within the utility folder.
+- The complete repository is added as a read context.
+- Web and URL access is permitted.
+- When Copilot exits, the invoking shell remains in the directory where `pbot` was started.
+
 ### Suggested model testing
 
 Start with these comparisons:

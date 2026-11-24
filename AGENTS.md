@@ -33,6 +33,8 @@ The workflow creates a utility directory in the matching language category, a wo
 
 Use `-m`/`--model` to select a model preset or raw model ID. Use `--ollama <model>` to run through the local Ollama OpenAI-compatible endpoint, and `--offline` to prevent Copilot network access. Utility scope decisions use `haiku` by default; override them with `--decision-model`.
 
+For Copilot generation and update sessions, launch inline in autopilot mode with run-scoped trust and auto-permissions. Allow file operations in the utility folder, read access to the whole repository, and web/URL access. The Copilot process must run in the utility folder so it edits only that utility, while shell control returns to the directory from which `pbot` was invoked.
+
 ### 2. Add an existing utility or script
 
 Use the `add` workflow when a script already exists elsewhere:
