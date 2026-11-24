@@ -8,4 +8,7 @@ source_path:
 created_by: new
 created_at: 2026-11-24T05:11:11Z
 updated_at: 2026-11-24T05:18:27Z
-installed: false
+installed: true
+installed_method: shell
+installed_shell: powershell
+installed_at: 2026-11-24T05:33:42Z
